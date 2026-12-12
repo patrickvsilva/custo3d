@@ -26,11 +26,13 @@ Calculadora de custo e preço de venda para impressões 3D, pensada para os dado
 
 Se margem + taxas + imposto chegar a 95% ou mais, o canal mostra um alerta em vez do preço.
 
+Dá para instalar como app ("Adicionar à tela inicial" no navegador do celular); depois da primeira visita funciona também sem internet.
+
 Os parâmetros, os canais e os cenários ficam salvos no navegador (`localStorage`, chave `custo3d:v1`). Use **Exportar** e **Importar** para fazer backup ou levar para outro aparelho.
 
 ## Desenvolvimento
 
-Um único `index.html`, com Tailwind via CDN e JavaScript puro, sem build. Para rodar localmente:
+Um único `index.html`, com Tailwind via CDN (versão fixa) e JavaScript puro, sem build. O `sw.js` busca os arquivos do site sempre da rede e usa o cache só offline; o Tailwind vem do cache. Se mudar a lista de arquivos ou a versão do Tailwind, atualize `ASSETS`/`TAILWIND` e a versão de `CACHE` em `sw.js` (e a URL do script no `index.html`). Para rodar localmente:
 
 ```bash
 python -m http.server 8001

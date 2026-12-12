@@ -7,6 +7,10 @@
   <meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Custo 3D">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <title>Custo de Impressão 3D</title>
   <meta name="description" content="Calculadora de custo e preço de venda para impressões 3D a partir dos dados do Bambu Studio.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310b981'/%3E%3Cpath d='M9 11l7-4 7 4v10l-7 4-7-4z' fill='none' stroke='%23052e16' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M9 11l7 4 7-4M16 15v10' fill='none' stroke='%23052e16' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -17,7 +21,8 @@
       if (s.tema === 'claro') document.documentElement.classList.remove('dark');
     } catch (e) {}
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <!-- Versão fixa: o service worker guarda este arquivo para uso offline (mesma URL em sw.js). -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
   <style type="text/tailwindcss">
     @custom-variant dark (&:where(.dark, .dark *));
 
@@ -872,6 +877,10 @@ if (window.matchMedia('(min-width: 1024px)').matches) $('#bloco-params').open = 
 carregar();
 montarParams();
 recarregarTudo();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 </script>
 </body>
 </html>
