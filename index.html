@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Custo de Impressão 3D</title>
+  <meta name="description" content="Calculadora de custo e preço de venda para impressões 3D a partir dos dados do Bambu Studio.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310b981'/%3E%3Cpath d='M9 11l7-4 7 4v10l-7 4-7-4z' fill='none' stroke='%23052e16' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M9 11l7 4 7-4M16 15v10' fill='none' stroke='%23052e16' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    // Aplica o tema salvo antes de pintar, para não piscar.
+    try {
+      const s = JSON.parse(localStorage.getItem('custo3d:v1') || '{}');
+      if (s.tema === 'claro') document.documentElement.classList.remove('dark');
+    } catch (e) {}
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @custom-variant dark (&:where(.dark, .dark *));
+
+    @layer base {
+      body { @apply bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased; }
+      input[type=range] { @apply accent-emerald-500; }
+    }
+    @layer components {
+      .card { @apply rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900; }
+      .card-title { @apply text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400; }
+      .field { @apply flex flex-col gap-1 min-w-0; }
+      .field-label { @apply text-xs text-zinc-600 dark:text-zinc-400; }
+      .field-box { @apply flex items-center rounded-lg border border-zinc-300 bg-zinc-50 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-950; }
+      .field-box input { @apply w-full min-w-0 bg-transparent px-2.5 py-1.5 text-sm tabular-nums outline-none; }
+      .field-unit { @apply shrink-0 pr-2.5 text-xs text-zinc-500; }
+      .field-hint { @apply text-[11px] tabular-nums text-emerald-700 dark:text-emerald-400; }
+      .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 active:scale-[.98] dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 cursor-pointer; }
+      .btn-primary { @apply border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-500 dark:border-emerald-500 dark:bg-emerald-600 dark:hover:bg-emerald-500; }
+      .btn-icon { @apply px-2; }
+      .btn svg, .icon { @apply size-4 fill-none stroke-current stroke-2; stroke-linecap: round; stroke-linejoin: round; }
+      .num { @apply tabular-nums; }
+      .kpi-value { @apply mt-1 text-2xl font-semibold tabular-nums; }
+      .kpi-sub { @apply text-xs tabular-nums text-zinc-500 dark:text-zinc-400; }
+    }
+  </style>
+</head>
+<body>
+  <div class="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+
+    <header class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight sm:text-2xl">Custo de Impressão 3D</h1>
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">Precificação a partir dos dados do fatiador Bambu Studio</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn" data-action="exportar" title="Baixar backup em JSON">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Exportar
+        </button>
+        <button type="button" class="btn" data-action="importar" title="Carregar backup JSON">
+          <svg viewBox="0 0 24 24"><path d="M12 20V9M7 14l5-5 5 5M5 4h14"/></svg>Importar
+        </button>
+        <button type="button" class="btn" data-action="restaurar" title="Voltar parâmetros e canais ao padrão">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Padrões
+        </button>
+        <button type="button" class="btn btn-icon" data-action="tema" aria-label="Alternar tema claro/escuro" title="Alternar tema">
+          <svg viewBox="0 0 24 24" class="hidden dark:block"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg viewBox="0 0 24 24" class="dark:hidden"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+        <input type="file" id="arquivo-import" accept="application/json,.json" class="hidden">
+      </div>
+    </header>
+
+    <main id="app" class="grid gap-5 lg:grid-cols-2">
+
+      <!-- ============ COLUNA ESQUERDA: ENTRADAS ============ -->
+      <section class="flex flex-col gap-5 min-w-0">
+
+        <!-- Bloco A -->
+        <details class="card group" id="bloco-params">
+          <summary class="flex cursor-pointer list-none items-center justify-between px-4 py-3 select-none">
+            <span>
+              <span class="card-title">A · Parâmetros fixos da operação</span>
+              <span class="block text-xs text-zinc-500 dark:text-zinc-500">Salvos automaticamente neste aparelho</span>
+            </span>
+            <svg viewBox="0 0 24 24" class="icon size-5 text-zinc-500 transition-transform group-open:rotate-180"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <div id="campos-params" class="grid grid-cols-2 gap-3 border-t border-zinc-200 px-4 py-4 sm:grid-cols-3 dark:border-zinc-800"></div>
+        </details>
+
+        <!-- Bloco B -->
+        <div class="card">
+          <div class="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+            <span class="card-title">B · Projeto e fatiamento</span>
+          </div>
+          <div class="flex flex-col gap-4 px-4 py-4">
+            <label class="field">
+              <span class="field-label">Nome do projeto / cenário</span>
+              <div class="field-box"><input type="text" data-k="projeto.nome" data-type="text" placeholder="Ex.: Tabuleiro Educativo - Cenário 2" autocomplete="off"></div>
+            </label>
+
+            <div>
+              <div class="mb-2 flex items-center justify-between">
+                <span class="text-sm font-medium">Placas de impressão</span>
+                <button type="button" class="btn" data-action="add-placa">
+                  <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Adicionar placa
+                </button>
+              </div>
+              <div id="placas" class="flex flex-col gap-2"></div>
+              <div class="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-zinc-100 px-3 py-2 text-center dark:bg-zinc-800/60">
+                <div><div class="text-[11px] text-zinc-500">Massa total</div><div class="num font-semibold" id="tot-massa">0 g</div></div>
+                <div><div class="text-[11px] text-zinc-500">Tempo total</div><div class="num font-semibold" id="tot-tempo">0h 0m</div></div>
+                <div><div class="text-[11px] text-zinc-500">Desperdício</div><div class="num font-semibold" id="tot-desp">0%</div></div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <label class="field">
+                <span class="field-label">Tempo manual de bancada</span>
+                <div class="field-box"><input type="text" inputmode="decimal" data-k="projeto.manual"><span class="field-unit">min</span></div>
+                <span class="field-hint" id="hint-manual"></span>
+              </label>
+              <label class="field">
+                <span class="field-label">Custos extras unitários</span>
+                <div class="field-box"><input type="text" inputmode="decimal" data-k="projeto.extras"><span class="field-unit">R$</span></div>
+                <span class="text-[11px] text-zinc-500">embalagem, ímãs, parafusos…</span>
+              </label>
+              <label class="field">
+                <span class="field-label">Setup / testes iniciais</span>
+                <div class="field-box"><input type="text" inputmode="decimal" data-k="projeto.setup"><span class="field-unit">R$</span></div>
+                <span class="field-hint" id="hint-setup"></span>
+              </label>
+              <label class="field">
+                <span class="field-label">Quantidade do lote</span>
+                <div class="field-box"><input type="text" inputmode="numeric" data-k="projeto.lote" data-type="int"><span class="field-unit">un</span></div>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ COLUNA DIREITA: RESULTADOS ============ -->
+      <section class="flex flex-col gap-5 min-w-0">
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="card px-4 py-3">
+            <div class="card-title">Custo direto de máquina</div>
+            <div class="kpi-value" id="kpi-imp">R$ 0,00</div>
+            <div class="kpi-sub">filamento + energia + desgaste</div>
+          </div>
+          <div class="card border-emerald-500/60 px-4 py-3 dark:border-emerald-500/50">
+            <div class="card-title text-emerald-700 dark:text-emerald-400">Custo unitário total</div>
+            <div class="kpi-value text-emerald-700 dark:text-emerald-400" id="kpi-unit">R$ 0,00</div>
+            <div class="kpi-sub">com risco, mão de obra e extras</div>
+          </div>
+          <div class="card px-4 py-3">
+            <div class="card-title">Massa total</div>
+            <div class="kpi-value" id="kpi-massa">0 g</div>
+            <div class="kpi-sub" id="kpi-desp">0% purga/torre</div>
+          </div>
+          <div class="card px-4 py-3">
+            <div class="card-title">Tempo de máquina</div>
+            <div class="kpi-value" id="kpi-tempo">0h 0m</div>
+            <div class="kpi-sub" id="kpi-placas">1 placa</div>
+          </div>
+        </div>
+
+        <div class="card px-4 py-4">
+          <div class="mb-3 flex items-baseline justify-between">
+            <span class="card-title">Composição do custo unitário</span>
+            <span class="num text-sm font-medium" id="comp-total"></span>
+          </div>
+          <div id="barra" class="flex h-4 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"></div>
+          <div id="legenda" class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3"></div>
+        </div>
+
+        <div>
+          <div class="mb-2 flex items-baseline justify-between">
+            <span class="card-title">Simulador de preço por canal</span>
+            <span class="text-xs text-zinc-500" id="imposto-info"></span>
+          </div>
+          <div id="canais" class="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3"></div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary flex-1" data-action="salvar-cenario">
+            <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>Salvar cenário
+          </button>
+          <button type="button" class="btn flex-1" data-action="copiar">
+            <svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></svg>Copiar resumo
+          </button>
+        </div>
+      </section>
+
+      <!-- ============ COMPARADOR ============ -->
+      <section class="card lg:col-span-2 min-w-0">
+        <div class="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <span class="card-title">Comparador de cenários</span>
+          <span class="text-xs text-zinc-500" id="cenarios-count"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="text-left text-xs text-zinc-500">
+              <tr class="border-b border-zinc-200 dark:border-zinc-800" id="cenarios-head"></tr>
+            </thead>
+            <tbody id="cenarios-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="mt-6 text-center text-xs text-zinc-500">
+      Os dados ficam salvos só neste navegador. Use Exportar para fazer backup.
+    </footer>
+  </div>
+
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white opacity-0 shadow-lg transition-opacity dark:bg-zinc-100 dark:text-zinc-900"></div>
+
+<script>
+'use strict';
+
+// ---------------------------------------------------------------------------
+// Estado e padrões
+// ---------------------------------------------------------------------------
+const STORAGE_KEY = 'custo3d:v1';
+
+const DEFAULT_PARAMS = {
+  filamento: 110, potencia: 0.10, tarifa: 1.05, deprec: 1.5, hora: 30, risco: 5, imposto: 0,
+};
+
+const DEFAULT_CANAIS = [
+  { nome: 'Venda direta', sub: 'Pix / WhatsApp', taxa: 0, fixa: 0, margem: 55, min: 10, max: 80, editavel: false },
+  { nome: 'Marketplace', sub: 'Shopee / Mercado Livre', taxa: 20, fixa: 4, margem: 40, min: 10, max: 70, editavel: false },
+  { nome: 'Atacado', sub: 'Canal personalizado', taxa: 0, fixa: 0, margem: 30, min: 0, max: 90, editavel: true },
+];
+
+const novaPlaca = () => ({ modelo: 0, purga: 0, torre: 0, h: 0, m: 0 });
+const DEFAULT_PROJETO = { nome: '', placas: [novaPlaca()], manual: 0, extras: 0, setup: 0, lote: 1 };
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let state = {
+  tema: 'escuro',
+  params: clone(DEFAULT_PARAMS),
+  canais: clone(DEFAULT_CANAIS),
+  projeto: clone(DEFAULT_PROJETO),
+  cenarios: [],
+};
+
+const PARAM_FIELDS = [
+  { k: 'filamento', label: 'Preço do filamento (c/ frete)', unit: 'R$/kg', hint: (p) => `${brl3(p.filamento / 1000)}/g` },
+  { k: 'potencia', label: 'Potência média', unit: 'kW', hint: (p) => `${num(p.potencia * 1000, 0)} W` },
+  { k: 'tarifa', label: 'Tarifa de energia', unit: 'R$/kWh', hint: (p) => `${brl3(p.potencia * p.tarifa)}/h de máquina` },
+  { k: 'deprec', label: 'Depreciação + manutenção', unit: 'R$/h' },
+  { k: 'hora', label: 'Hora técnica de bancada', unit: 'R$/h', hint: (p) => `${brl(p.hora / 60)}/min` },
+  { k: 'risco', label: 'Taxa de risco / falha', unit: '%' },
+  { k: 'imposto', label: 'Imposto / DAS-MEI', unit: '%', hint: () => 'aplicado em todos os canais' },
+];
+
+const SEGMENTOS = [
+  { k: 'cMat', label: 'Filamento', cor: '#3b82f6' },
+  { k: 'cEne', label: 'Energia', cor: '#f59e0b' },
+  { k: 'cDesg', label: 'Desgaste', cor: '#8b5cf6' },
+  { k: 'cRisco', label: 'Risco', cor: '#ef4444' },
+  { k: 'cMao', label: 'Mão de obra', cor: '#10b981' },
+  { k: 'cExtras', label: 'Extras / setup', cor: '#64748b' },
+];
+
+// ---------------------------------------------------------------------------
+// Formatação
+// ---------------------------------------------------------------------------
+const fBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const fBRL3 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const brl = (v) => fBRL.format(v || 0);
+const brl3 = (v) => fBRL3.format(v || 0);
+const num = (v, d = 1) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: d }).format(v || 0);
+const pct = (v, d = 1) => `${num(v, d)}%`;
+const tempo = (min) => {
+  const t = Math.round(min || 0);
+  return `${Math.floor(t / 60)}h ${t % 60}m`;
+};
+const paraInput = (v) => String(v ?? '').replace('.', ',');
+const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function lerNumero(s, inteiro) {
+  const n = parseFloat(String(s).trim().replace(/\./g, (m, i, str) => (str.includes(',') ? '' : m)).replace(',', '.'));
+  if (!isFinite(n) || n < 0) return 0;
+  return inteiro ? Math.floor(n) : n;
+}
+
+// ---------------------------------------------------------------------------
+// Motor de cálculo (fórmulas da especificação)
+// ---------------------------------------------------------------------------
+function calcular(p, pr, canais) {
+  let massa = 0, desperdicio = 0, minutos = 0;
+  for (const pl of pr.placas) {
+    massa += pl.modelo + pl.purga + pl.torre;
+    desperdicio += pl.purga + pl.torre;
+    minutos += pl.h * 60 + pl.m;
+  }
+  const horas = minutos / 60;
+  const lote = Math.max(1, pr.lote || 1);
+
+  const cMat = massa * (p.filamento / 1000);                       // 1
+  const cEne = horas * p.potencia * p.tarifa;                      // 2
+  const cDesg = horas * p.deprec;                                  // 3
+  const cImp = cMat + cEne + cDesg;                                // 4
+  const cRisco = cImp * (p.risco / 100);                           // 5
+  const cMao = pr.manual * (p.hora / 60);
+  const cExtras = pr.extras + pr.setup / lote;
+  const cOp = cMao + cExtras;                                      // 6
+  const cUnit = cImp + cRisco + cOp;                               // 7
+
+  const resultadosCanais = canais.map((c) => {                     // 8
+    const soma = c.margem + c.taxa + p.imposto;
+    if (soma >= 95) return { soma, invalido: true };
+    const preco = (cUnit + c.fixa) / (1 - soma / 100);
+    return {
+      soma, invalido: false, preco,
+      lucro: preco * (c.margem / 100),
+      taxas: preco * ((c.taxa + p.imposto) / 100) + c.fixa,
+      fator: cUnit > 0 ? preco / cUnit : null,
+    };
+  });
+
+  return {
+    massa, desperdicio, minutos, horas,
+    pctDesperdicio: massa > 0 ? (desperdicio / massa) * 100 : 0,
+    cMat, cEne, cDesg, cImp, cRisco, cMao, cExtras, cOp, cUnit,
+    canais: resultadosCanais,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Persistência
+// ---------------------------------------------------------------------------
+function normalizar(dados) {
+  const s = clone(state);
+  if (dados && typeof dados === 'object') {
+    if (dados.tema === 'claro' || dados.tema === 'escuro') s.tema = dados.tema;
+    if (dados.params && typeof dados.params === 'object') {
+      s.params = { ...DEFAULT_PARAMS };
+      for (const k of Object.keys(DEFAULT_PARAMS)) if (isFinite(dados.params[k])) s.params[k] = +dados.params[k];
+    }
+    if (Array.isArray(dados.canais)) {
+      s.canais = DEFAULT_CANAIS.map((d, i) => {
+        const c = dados.canais[i] || {};
+        return {
+          ...d,
+          nome: d.editavel && typeof c.nome === 'string' ? c.nome : d.nome,
+          taxa: isFinite(c.taxa) ? +c.taxa : d.taxa,
+          fixa: isFinite(c.fixa) ? +c.fixa : d.fixa,
+          margem: isFinite(c.margem) ? Math.min(d.max, Math.max(d.min, +c.margem)) : d.margem,
+        };
+      });
+    }
+    if (dados.projeto && typeof dados.projeto === 'object') s.projeto = normalizarProjeto(dados.projeto);
+    if (Array.isArray(dados.cenarios)) {
+      s.cenarios = dados.cenarios.filter((c) => c && c.projeto && c.params).map((c) => ({
+        id: c.id || crypto.randomUUID(),
+        criado: c.criado || new Date().toISOString(),
+        params: { ...DEFAULT_PARAMS, ...c.params },
+        canais: Array.isArray(c.canais) ? c.canais : clone(DEFAULT_CANAIS),
+        projeto: normalizarProjeto(c.projeto),
+      }));
+    }
+  }
+  return s;
+}
+
+function normalizarProjeto(p) {
+  const n = (v) => (isFinite(v) && +v >= 0 ? +v : 0);
+  const placas = Array.isArray(p.placas) && p.placas.length
+    ? p.placas.map((pl) => ({ modelo: n(pl.modelo), purga: n(pl.purga), torre: n(pl.torre), h: n(pl.h), m: n(pl.m) }))
+    : [novaPlaca()];
+  return {
+    nome: typeof p.nome === 'string' ? p.nome : '',
+    placas, manual: n(p.manual), extras: n(p.extras), setup: n(p.setup), lote: Math.max(1, Math.floor(n(p.lote)) || 1),
+  };
+}
+
+function carregar() {
+  try { state = normalizar(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')); } catch (e) { /* mantém padrões */ }
+}
+
+function salvar() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* armazenamento cheio/bloqueado */ }
+}
+
+// ---------------------------------------------------------------------------
+// Construção da interface
+// ---------------------------------------------------------------------------
+const $ = (sel) => document.querySelector(sel);
+
+function montarParams() {
+  $('#campos-params').innerHTML = PARAM_FIELDS.map((f) => `
+    <label class="field">
+      <span class="field-label">${f.label}</span>
+      <div class="field-box"><input type="text" inputmode="decimal" data-k="params.${f.k}"><span class="field-unit">${f.unit}</span></div>
+      <span class="field-hint" data-hint="${f.k}"></span>
+    </label>`).join('');
+}
+
+function montarPlacas() {
+  const placas = state.projeto.placas;
+  const campo = (i, k, label, unit, mode = 'decimal') => `
+    <label class="field">
+      <span class="field-label">${label}</span>
+      <div class="field-box"><input type="text" inputmode="${mode}" data-k="projeto.placas.${i}.${k}" value="${paraInput(placas[i][k])}"><span class="field-unit">${unit}</span></div>
+    </label>`;
+  $('#placas').innerHTML = placas.map((_, i) => `
+    <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+      <div class="mb-2 flex items-center justify-between">
+        <span class="text-xs font-semibold text-zinc-500">Placa ${i + 1} <span class="num ml-1 font-normal" data-placa-resumo="${i}"></span></span>
+        ${placas.length > 1 ? `<button type="button" class="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-red-500 dark:hover:bg-zinc-800" data-action="remover-placa" data-i="${i}" aria-label="Remover placa ${i + 1}">
+          <svg viewBox="0 0 24 24" class="icon"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}
+      </div>
+      <div class="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        ${campo(i, 'modelo', 'Modelo', 'g')}
+        ${campo(i, 'purga', 'Purga', 'g')}
+        ${campo(i, 'torre', 'Torre', 'g')}
+        ${campo(i, 'h', 'Horas', 'h', 'numeric')}
+        ${campo(i, 'm', 'Minutos', 'min', 'numeric')}
+      </div>
+    </div>`).join('');
+}
+
+function montarCanais() {
+  $('#canais').innerHTML = state.canais.map((c, i) => `
+    <div class="card flex flex-col gap-3 px-4 py-3" data-canal="${i}">
+      <div>
+        ${c.editavel
+          ? `<input type="text" data-k="canais.${i}.nome" data-type="text" class="w-full bg-transparent text-sm font-semibold outline-none border-b border-dashed border-zinc-400 focus:border-emerald-500" value="${escapeHtml(c.nome)}" aria-label="Nome do canal">`
+          : `<div class="text-sm font-semibold">${escapeHtml(c.nome)}</div>`}
+        <div class="text-xs text-zinc-500">${escapeHtml(c.sub)}</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="field"><span class="field-label">${i === 1 ? 'Comissão' : 'Taxa'}</span>
+          <div class="field-box"><input type="text" inputmode="decimal" data-k="canais.${i}.taxa"><span class="field-unit">%</span></div></label>
+        <label class="field"><span class="field-label">Taxa fixa</span>
+          <div class="field-box"><input type="text" inputmode="decimal" data-k="canais.${i}.fixa"><span class="field-unit">R$</span></div></label>
+      </div>
+      <label class="field">
+        <span class="flex justify-between field-label"><span>Margem líquida alvo</span><span class="num font-semibold text-zinc-900 dark:text-zinc-100" data-out="margem-${i}"></span></span>
+        <input type="range" min="${c.min}" max="${c.max}" step="1" data-k="canais.${i}.margem" class="w-full">
+      </label>
+      <div class="rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-800/60">
+        <div data-out="ok-${i}">
+          <div class="text-[11px] text-zinc-500">Preço de venda</div>
+          <div class="num text-2xl font-bold text-emerald-700 dark:text-emerald-400" data-out="preco-${i}"></div>
+          <dl class="mt-1 grid grid-cols-3 gap-1 text-[11px]">
+            <div><dt class="text-zinc-500">Lucro</dt><dd class="num font-semibold" data-out="lucro-${i}"></dd></div>
+            <div><dt class="text-zinc-500">Taxas</dt><dd class="num font-semibold" data-out="taxas-${i}"></dd></div>
+            <div><dt class="text-zinc-500">Fator</dt><dd class="num font-semibold" data-out="fator-${i}"></dd></div>
+          </dl>
+        </div>
+        <div data-out="erro-${i}" class="hidden py-1 text-xs font-medium text-red-600 dark:text-red-400">
+          Margem + taxas + imposto = <span class="num" data-out="soma-${i}"></span> (≥ 95%). Reduza a margem ou as taxas.
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+// Preenche todos os inputs a partir do estado (sem mexer no que o usuário está digitando).
+function preencherInputs() {
+  document.querySelectorAll('[data-k]').forEach((el) => {
+    if (el === document.activeElement) return;
+    const v = getPath(state, el.dataset.k);
+    el.value = el.type === 'range' || el.dataset.type === 'text' ? (v ?? '') : paraInput(v);
+  });
+}
+
+function getPath(obj, path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), obj); }
+function setPath(obj, path, v) {
+  const ks = path.split('.');
+  const last = ks.pop();
+  ks.reduce((o, k) => o[k], obj)[last] = v;
+}
+
+// ---------------------------------------------------------------------------
+// Renderização dos resultados
+// ---------------------------------------------------------------------------
+const setText = (sel, txt) => { const el = typeof sel === 'string' ? $(sel) : sel; if (el) el.textContent = txt; };
+const out = (k) => document.querySelector(`[data-out="${k}"]`);
+
+function render() {
+  const p = state.params, pr = state.projeto;
+  const r = calcular(p, pr, state.canais);
+
+  PARAM_FIELDS.forEach((f) => { const el = document.querySelector(`[data-hint="${f.k}"]`); if (el) el.textContent = f.hint ? f.hint(p) : ''; });
+
+  pr.placas.forEach((pl, i) => setText(document.querySelector(`[data-placa-resumo="${i}"]`),
+    `· ${num(pl.modelo + pl.purga + pl.torre)} g · ${tempo(pl.h * 60 + pl.m)}`));
+
+  setText('#tot-massa', `${num(r.massa)} g`);
+  setText('#tot-tempo', tempo(r.minutos));
+  setText('#tot-desp', pct(r.pctDesperdicio));
+  setText('#hint-manual', `${brl(r.cMao)} de mão de obra`);
+  setText('#hint-setup', pr.setup > 0 ? `${brl(pr.setup / Math.max(1, pr.lote))}/un no lote de ${pr.lote}` : '');
+
+  setText('#kpi-imp', brl(r.cImp));
+  setText('#kpi-unit', brl(r.cUnit));
+  setText('#kpi-massa', `${num(r.massa)} g`);
+  setText('#kpi-desp', `${pct(r.pctDesperdicio)} purga/torre · ${num(r.desperdicio)} g`);
+  setText('#kpi-tempo', tempo(r.minutos));
+  setText('#kpi-placas', `${pr.placas.length} ${pr.placas.length === 1 ? 'placa' : 'placas'} · ${num(r.horas, 2)} h`);
+
+  // Barra de composição
+  setText('#comp-total', brl(r.cUnit));
+  const total = r.cUnit;
+  $('#barra').innerHTML = total > 0 ? SEGMENTOS.map((s) => {
+    const w = (r[s.k] / total) * 100;
+    return w > 0 ? `<div style="width:${w}%;background:${s.cor}" title="${s.label}: ${brl(r[s.k])} (${pct(w)})"></div>` : '';
+  }).join('') : '';
+  $('#legenda').innerHTML = SEGMENTOS.map((s) => {
+    const w = total > 0 ? (r[s.k] / total) * 100 : 0;
+    return `<div class="flex items-center gap-1.5 min-w-0">
+      <span class="size-2.5 shrink-0 rounded-sm" style="background:${s.cor}"></span>
+      <span class="truncate text-zinc-600 dark:text-zinc-400">${s.label}</span>
+      <span class="num ml-auto whitespace-nowrap font-medium">${brl(r[s.k])} <span class="text-zinc-500">${pct(w, 0)}</span></span>
+    </div>`;
+  }).join('');
+
+  // Canais
+  setText('#imposto-info', p.imposto > 0 ? `imposto de ${pct(p.imposto)} incluído` : 'sem imposto configurado');
+  state.canais.forEach((c, i) => {
+    const rc = r.canais[i];
+    setText(out(`margem-${i}`), pct(c.margem, 0));
+    out(`ok-${i}`).classList.toggle('hidden', rc.invalido);
+    out(`erro-${i}`).classList.toggle('hidden', !rc.invalido);
+    document.querySelector(`[data-canal="${i}"]`).classList.toggle('!border-red-500', rc.invalido);
+    if (rc.invalido) { setText(out(`soma-${i}`), pct(rc.soma)); return; }
+    setText(out(`preco-${i}`), brl(rc.preco));
+    setText(out(`lucro-${i}`), brl(rc.lucro));
+    setText(out(`taxas-${i}`), brl(rc.taxas));
+    setText(out(`fator-${i}`), rc.fator ? `${num(rc.fator, 2)}x` : '—');
+  });
+
+  renderCenarios();
+  return r;
+}
+
+function renderCenarios() {
+  const cs = state.cenarios;
+  setText('#cenarios-count', cs.length ? `${cs.length} salvo${cs.length > 1 ? 's' : ''}` : '');
+  const nomesCanais = state.canais.map((c) => c.nome);
+  $('#cenarios-head').innerHTML = `
+    <th class="px-4 py-2 font-medium">Cenário</th>
+    <th class="px-3 py-2 text-right font-medium">Massa</th>
+    <th class="px-3 py-2 text-right font-medium">Tempo</th>
+    <th class="px-3 py-2 text-right font-medium">Desperdício</th>
+    <th class="px-3 py-2 text-right font-medium">Custo direto</th>
+    <th class="px-3 py-2 text-right font-medium">Custo unit.</th>
+    ${nomesCanais.map((n) => `<th class="px-3 py-2 text-right font-medium">${escapeHtml(n)}</th>`).join('')}
+    <th class="px-4 py-2"></th>`;
+
+  if (!cs.length) {
+    $('#cenarios-body').innerHTML = `<tr><td colspan="${7 + nomesCanais.length}" class="px-4 py-6 text-center text-zinc-500">
+      Nenhum cenário salvo. Use “Salvar cenário” para comparar versões do mesmo projeto.</td></tr>`;
+    return;
+  }
+
+  const menor = Math.min(...cs.map((c) => calcular(c.params, c.projeto, c.canais).cUnit));
+  $('#cenarios-body').innerHTML = cs.map((c) => {
+    const r = calcular(c.params, c.projeto, c.canais);
+    const precos = r.canais.map((rc, i) => `<td class="num px-3 py-2 text-right">${rc.invalido ? '<span class="text-red-500">—</span>' : brl(rc.preco)}
+      <div class="text-[10px] text-zinc-500">${pct(c.canais[i]?.margem ?? 0, 0)} margem</div></td>`).join('');
+    const destaque = cs.length > 1 && r.cUnit === menor;
+    return `<tr class="border-b border-zinc-100 last:border-0 dark:border-zinc-800/60">
+      <td class="px-4 py-2">
+        <div class="font-medium">${escapeHtml(c.projeto.nome || 'Sem nome')}</div>
+        <div class="text-[11px] text-zinc-500">${new Date(c.criado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · ${c.projeto.placas.length} placa${c.projeto.placas.length > 1 ? 's' : ''} · lote ${c.projeto.lote}</div>
+      </td>
+      <td class="num px-3 py-2 text-right">${num(r.massa)} g</td>
+      <td class="num px-3 py-2 text-right">${tempo(r.minutos)}</td>
+      <td class="num px-3 py-2 text-right">${pct(r.pctDesperdicio)}</td>
+      <td class="num px-3 py-2 text-right">${brl(r.cImp)}</td>
+      <td class="num px-3 py-2 text-right font-semibold ${destaque ? 'text-emerald-600 dark:text-emerald-400' : ''}">${brl(r.cUnit)}</td>
+      ${precos}
+      <td class="px-4 py-2 text-right whitespace-nowrap">
+        <button type="button" class="btn py-1 text-xs" data-action="carregar-cenario" data-id="${c.id}">Carregar</button>
+        <button type="button" class="btn btn-icon py-1 text-xs hover:text-red-500" data-action="excluir-cenario" data-id="${c.id}" aria-label="Excluir cenário">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Ações
+// ---------------------------------------------------------------------------
+let toastTimer;
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.remove('opacity-0');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2200);
+}
+
+function atualizar() { render(); salvar(); }
+
+function resumoTexto() {
+  const r = calcular(state.params, state.projeto, state.canais);
+  const pr = state.projeto, p = state.params;
+  const linhas = [
+    `PROJETO: ${pr.nome || 'Sem nome'}`,
+    '',
+    'DADOS TÉCNICOS',
+    `- Placas: ${pr.placas.length}`,
+    `- Massa total: ${num(r.massa)} g (desperdício purga/torre: ${pct(r.pctDesperdicio)})`,
+    `- Tempo de máquina: ${tempo(r.minutos)}`,
+    `- Tempo de bancada: ${num(pr.manual)} min`,
+    pr.lote > 1 ? `- Lote: ${pr.lote} unidades` : null,
+    '',
+    'CUSTOS',
+    `- Filamento: ${brl(r.cMat)} | Energia: ${brl(r.cEne)} | Desgaste: ${brl(r.cDesg)}`,
+    `- Custo direto de máquina: ${brl(r.cImp)}`,
+    `- Risco (${pct(p.risco)}): ${brl(r.cRisco)}`,
+    `- Mão de obra + extras + setup: ${brl(r.cOp)}`,
+    `- CUSTO UNITÁRIO TOTAL: ${brl(r.cUnit)}`,
+    '',
+    `PREÇOS SUGERIDOS${p.imposto > 0 ? ` (imposto ${pct(p.imposto)} incluído)` : ''}`,
+    ...state.canais.map((c, i) => {
+      const rc = r.canais[i];
+      if (rc.invalido) return `- ${c.nome}: inválido (margem + taxas ≥ 95%)`;
+      return `- ${c.nome}: ${brl(rc.preco)} (margem ${pct(c.margem, 0)}, lucro ${brl(rc.lucro)}, taxas ${brl(rc.taxas)}, ${num(rc.fator, 2)}x o custo)`;
+    }),
+  ];
+  return linhas.filter((l) => l !== null).join('\n');
+}
+
+async function copiar(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+function aplicarTema() {
+  document.documentElement.classList.toggle('dark', state.tema !== 'claro');
+}
+
+function recarregarTudo() {
+  aplicarTema();
+  montarPlacas();
+  montarCanais();
+  preencherInputs();
+  atualizar();
+}
+
+const ACOES = {
+  'add-placa'() {
+    state.projeto.placas.push(novaPlaca());
+    montarPlacas();
+    atualizar();
+    const ins = document.querySelectorAll('#placas [data-k$=".modelo"]');
+    ins[ins.length - 1]?.focus();
+  },
+  'remover-placa'(btn) {
+    state.projeto.placas.splice(+btn.dataset.i, 1);
+    montarPlacas();
+    atualizar();
+  },
+  'salvar-cenario'() {
+    state.cenarios.push({
+      id: crypto.randomUUID(),
+      criado: new Date().toISOString(),
+      params: clone(state.params),
+      canais: clone(state.canais),
+      projeto: clone(state.projeto),
+    });
+    atualizar();
+    toast('Cenário salvo no comparador');
+  },
+  'carregar-cenario'(btn) {
+    const c = state.cenarios.find((x) => x.id === btn.dataset.id);
+    if (!c) return;
+    state.params = { ...DEFAULT_PARAMS, ...clone(c.params) };
+    state.canais = normalizar({ canais: c.canais }).canais;
+    state.projeto = normalizarProjeto(clone(c.projeto));
+    recarregarTudo();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast(`Cenário “${c.projeto.nome || 'Sem nome'}” carregado`);
+  },
+  'excluir-cenario'(btn) {
+    const c = state.cenarios.find((x) => x.id === btn.dataset.id);
+    if (!c || !confirm(`Excluir o cenário “${c.projeto.nome || 'Sem nome'}”?`)) return;
+    state.cenarios = state.cenarios.filter((x) => x.id !== c.id);
+    atualizar();
+  },
+  async copiar() {
+    await copiar(resumoTexto());
+    toast('Resumo copiado');
+  },
+  tema() {
+    state.tema = state.tema === 'claro' ? 'escuro' : 'claro';
+    aplicarTema();
+    salvar();
+  },
+  exportar() {
+    const dados = { app: 'custo3d', versao: 1, exportado: new Date().toISOString(), ...state };
+    const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `custo3d-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
+  importar() { $('#arquivo-import').click(); },
+  restaurar() {
+    if (!confirm('Restaurar os parâmetros fixos e os canais para os valores padrão?\nO projeto atual e os cenários salvos são mantidos.')) return;
+    state.params = clone(DEFAULT_PARAMS);
+    state.canais = clone(DEFAULT_CANAIS);
+    recarregarTudo();
+    toast('Padrões restaurados');
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Eventos
+// ---------------------------------------------------------------------------
+document.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-k]');
+  if (!el) return;
+  const k = el.dataset.k;
+  let v;
+  if (el.dataset.type === 'text') v = el.value;
+  else if (el.type === 'range') v = +el.value;
+  else v = lerNumero(el.value, el.dataset.type === 'int' || /\.(h|m)$/.test(k));
+  if (k === 'projeto.lote') v = Math.max(1, v);
+  setPath(state, k, v);
+  if (/^canais\.\d+\.nome$/.test(k)) renderCenarios();
+  atualizar();
+});
+
+// Ao sair do campo, mostra o valor normalizado (ex.: "abc" → 0, lote vazio → 1).
+document.addEventListener('focusout', (e) => {
+  const el = e.target.closest('[data-k]');
+  if (!el || el.dataset.type === 'text' || el.type === 'range') return;
+  el.value = paraInput(getPath(state, el.dataset.k));
+});
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (btn && ACOES[btn.dataset.action]) ACOES[btn.dataset.action](btn);
+});
+
+$('#arquivo-import').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const dados = JSON.parse(await file.text());
+    if (!dados || typeof dados !== 'object' || (!dados.params && !dados.cenarios)) throw new Error('formato');
+    state = normalizar(dados);
+    recarregarTudo();
+    toast('Backup importado');
+  } catch (err) {
+    alert('Não foi possível importar: o arquivo não é um backup válido desta calculadora.');
+  }
+});
+
+// Abre o bloco de parâmetros no desktop; no celular começa fechado.
+if (window.matchMedia('(min-width: 1024px)').matches) $('#bloco-params').open = true;
+
+carregar();
+montarParams();
+recarregarTudo();
+</script>
+</body>
+</html>
